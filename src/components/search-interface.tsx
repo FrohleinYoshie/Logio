@@ -5,6 +5,7 @@ import type { SearchResult } from "@/types";
 import { HiOutlineSearch, HiOutlineEmojiSad, HiChevronDown, HiOutlineSearchCircle } from "react-icons/hi";
 import { AiOutlineLoading3Quarters } from "react-icons/ai";
 import { styles } from "@/lib/styles";
+import { useAuth } from "@/contexts/auth-context";
 
 function formatDate(date: Date | string | undefined): string {
   if (!date) return "";
@@ -21,11 +22,12 @@ function formatSimilarity(similarity: number): string {
 }
 
 export function SearchInterface() {
+  const { getIdToken } = useAuth();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<SearchResult[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
-  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,10 +37,12 @@ export function SearchInterface() {
     setHasSearched(true);
 
     try {
+      const token = await getIdToken();
       const response = await fetch("/api/search", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({ query: query.trim(), limit: 10 }),
       });
@@ -57,7 +61,7 @@ export function SearchInterface() {
     }
   };
 
-  const toggleExpand = (id: number) => {
+  const toggleExpand = (id: string) => {
     setExpandedId(expandedId === id ? null : id);
   };
 

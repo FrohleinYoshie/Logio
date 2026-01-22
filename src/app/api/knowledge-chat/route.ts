@@ -1,15 +1,14 @@
-import { auth } from "@/lib/auth";
-import { sql } from "@/lib/db";
-import { generateEmbedding, toVectorString } from "@/lib/embeddings";
+import { getAuthUserId } from "@/lib/firebase/auth";
+import { adminDb, FieldValue } from "@/lib/firebase/admin";
+import { generateEmbedding } from "@/lib/embeddings";
 import { google } from "@ai-sdk/google";
 import { generateText } from "ai";
 import { NextResponse } from "next/server";
-import type { SearchResult } from "@/types";
 
 export async function POST(request: Request) {
-  const session = await auth();
+  const userId = await getAuthUserId(request);
 
-  if (!session?.user?.id) {
+  if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -23,44 +22,40 @@ export async function POST(request: Request) {
       );
     }
 
-    const userId = session.user.id;
-
     // クエリのembeddingを生成してベクトル検索
     let context = "";
-    // let sources: { id: number; title: string; similarity: number }[] = [];
 
     try {
       const queryEmbedding = await generateEmbedding(query);
-      const vectorString = toVectorString(queryEmbedding);
 
       // 関連する日報を検索（上位3件）
-      const searchResult = await sql<SearchResult>`
-        SELECT
-          id,
-          title,
-          content,
-          1 - (embedding <=> ${vectorString}::vector) as similarity
-        FROM reports
-        WHERE user_id = ${userId}
-          AND embedding IS NOT NULL
-        ORDER BY embedding <=> ${vectorString}::vector
-        LIMIT 3
-      `;
+      const reportsRef = adminDb.collection("reports");
+      const vectorQuery = reportsRef
+        .where("userId", "==", userId)
+        .findNearest({
+          vectorField: "embedding",
+          queryVector: FieldValue.vector(queryEmbedding),
+          limit: 3,
+          distanceMeasure: "COSINE",
+          distanceResultField: "vectorDistance",
+        });
 
-      if (searchResult.rows.length > 0) {
-        // コンテキストを構築（類似度0.3以上のみ）
-        const relevantDocs = searchResult.rows.filter(r => r.similarity > 0.3);
+      const snapshot = await vectorQuery.get();
+
+      if (!snapshot.empty) {
+        // コンテキストを構築（類似度0.3以上のみ、距離0.7以下）
+        const relevantDocs = snapshot.docs.filter((doc) => {
+          const distance = doc.data().vectorDistance ?? 1;
+          return distance < 0.7;
+        });
 
         if (relevantDocs.length > 0) {
           context = relevantDocs
-            .map((doc, i) => `【参考文書${i + 1}】${doc.title || "無題"}\n${doc.content}`)
+            .map((doc, i) => {
+              const data = doc.data();
+              return `【参考文書${i + 1}】${data.title || "無題"}\n${data.content}`;
+            })
             .join("\n\n---\n\n");
-
-          // sources = relevantDocs.map(doc => ({
-          //   id: doc.id,
-          //   title: doc.title || "無題",
-          //   similarity: doc.similarity,
-          // }));
         }
       }
     } catch (embeddingError) {
@@ -79,14 +74,13 @@ ${context}`
 ユーザーに「関連する日報が見つかりませんでした。先に日報を保存してください。」と伝えてください。`;
 
     const result = await generateText({
-      model: google("gemini-2.5-flash-lite"),
+      model: google("gemini-2.5-flash"),
       system: systemPrompt,
       prompt: query,
     });
 
     return NextResponse.json({
       answer: result.text,
-      // sources,
     });
   } catch (error) {
     console.error("Knowledge chat error:", error);

@@ -1,11 +1,11 @@
-import { auth } from "@/lib/auth";
+import { getAuthUserId } from "@/lib/firebase/auth";
 import { sendChatMessage } from "@/lib/dify/client";
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
-  const session = await auth();
+  const userId = await getAuthUserId(request);
 
-  if (!session?.user?.id) {
+  if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     // Dify APIを呼び出し（会話履歴はDify側で管理）
     const difyResponse = await sendChatMessage({
       query: lastMessage.content,
-      user: session.user.id,
+      user: userId,
       conversation_id: conversationId,
     });
 

@@ -1,15 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { signIn } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { styles } from "@/lib/styles";
+import { useAuth } from "@/contexts/auth-context";
 
 export default function LoginPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const registered = searchParams.get("registered");
+  const { signIn } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -21,20 +22,10 @@ export default function LoginPage() {
     setError("");
 
     try {
-      const result = await signIn("credentials", {
-        email,
-        password,
-        redirect: false,
-      });
-
-      if (result?.error) {
-        setError("メールアドレスまたはパスワードが正しくありません");
-      } else {
-        router.push("/chat");
-        router.refresh();
-      }
+      await signIn(email, password);
+      router.push("/chat");
     } catch {
-      setError("ログインに失敗しました");
+      setError("メールアドレスまたはパスワードが正しくありません");
     } finally {
       setIsLoading(false);
     }

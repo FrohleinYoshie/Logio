@@ -1,13 +1,14 @@
 "use client";
 
-import { signOut, useSession } from "next-auth/react";
 import Link from "next/link";
+import { useAuth } from "@/contexts/auth-context";
 
 export function Header() {
-  const { data: session } = useSession();
+  const { user, signOut } = useAuth();
 
-  const handleSignOut = () => {
-    signOut({ callbackUrl: "/login" });
+  const handleSignOut = async () => {
+    await signOut();
+    window.location.href = "/login";
   };
 
   return (
@@ -35,6 +36,7 @@ export function Header() {
               日報一覧
             </Link>
 */}
+
             <Link
               href="/search"
               className="text-sm text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
@@ -44,9 +46,9 @@ export function Header() {
           </nav>
         </div>
         <div className="flex items-center gap-4">
-          {session?.user?.email && (
+          {user?.email && (
             <span className="text-sm text-zinc-600 dark:text-zinc-400">
-              {session.user.email}
+              {user.email}
             </span>
           )}
           <button
