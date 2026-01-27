@@ -1,13 +1,12 @@
-import { auth } from "@/lib/auth";
-import { sql } from "@/lib/db";
-import { generateEmbedding, toVectorString } from "@/lib/embeddings";
+import { getAuthUserId } from "@/lib/firebase/auth";
+import { adminDb, FieldValue } from "@/lib/firebase/admin";
+import { generateEmbedding } from "@/lib/embeddings";
 import { NextResponse } from "next/server";
-import type { SearchResult } from "@/types";
 
 export async function POST(request: Request) {
-  const session = await auth();
+  const userId = await getAuthUserId(request);
 
-  if (!session?.user?.id) {
+  if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
@@ -21,30 +20,38 @@ export async function POST(request: Request) {
       );
     }
 
-    const userId = session.user.id;
-
     // クエリのembeddingを生成
     const queryEmbedding = await generateEmbedding(query);
-    const vectorString = toVectorString(queryEmbedding);
 
-    // コサイン類似度でベクトル検索
-    // 1 - (embedding <=> query_embedding) で類似度を計算（<=>はコサイン距離）
-    const result = await sql<SearchResult>`
-      SELECT
-        id,
-        title,
-        content,
-        created_at,
-        1 - (embedding <=> ${vectorString}::vector) as similarity
-      FROM reports
-      WHERE user_id = ${userId}
-        AND embedding IS NOT NULL
-      ORDER BY embedding <=> ${vectorString}::vector
-      LIMIT ${limit}
-    `;
+    // Firestoreのベクトル検索（findNearest）
+    const reportsRef = adminDb.collection("reports");
+    const vectorQuery = reportsRef
+      .where("userId", "==", userId)
+      .findNearest({
+        vectorField: "embedding",
+        queryVector: FieldValue.vector(queryEmbedding),
+        limit: limit,
+        distanceMeasure: "COSINE",
+        distanceResultField: "vectorDistance",
+      });
+
+    const snapshot = await vectorQuery.get();
+
+    const results = snapshot.docs.map((doc) => {
+      const data = doc.data();
+      // コサイン距離からコサイン類似度に変換（1 - distance）
+      const distance = data.vectorDistance ?? 0;
+      return {
+        id: doc.id,
+        title: data.title,
+        content: data.content,
+        created_at: data.createdAt?.toDate?.()?.toISOString() || null,
+        similarity: 1 - distance,
+      };
+    });
 
     return NextResponse.json({
-      results: result.rows,
+      results,
       query,
     });
   } catch (error) {

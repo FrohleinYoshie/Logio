@@ -4,9 +4,11 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { styles } from "@/lib/styles";
+import { useAuth } from "@/contexts/auth-context";
 
 export default function RegisterPage() {
   const router = useRouter();
+  const { signUp } = useAuth();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -32,24 +34,14 @@ export default function RegisterPage() {
     }
 
     try {
-      const response = await fetch("/api/register", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ email, password, name }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        setError(data.error || "登録に失敗しました");
-        return;
-      }
-
+      await signUp(email, password, name || undefined);
       router.push("/login?registered=true");
-    } catch {
-      setError("登録に失敗しました");
+    } catch (err) {
+      if (err instanceof Error && err.message.includes("email-already-in-use")) {
+        setError("このメールアドレスは既に登録されています");
+      } else {
+        setError("登録に失敗しました");
+      }
     } finally {
       setIsLoading(false);
     }

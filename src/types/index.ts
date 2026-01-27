@@ -20,7 +20,7 @@ export interface ChatMessage {
 // ============================================
 
 export interface SearchResult {
-  id: number;
+  id: string;
   title: string;
   content: string;
   created_at?: Date | string;

@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import type { ChatMessage } from "@/types";
 import { HiOutlineDocumentText, HiCheck, HiOutlineCloudDownload } from "react-icons/hi";
 import { styles } from "@/lib/styles";
+import { useAuth } from "@/contexts/auth-context";
 
 interface MarkdownBlock {
   fullMatch: string;
@@ -110,6 +111,7 @@ function MessageContent({
 }
 
 export function Chat({ initialMessages = [], conversationId }: ChatProps) {
+  const { getIdToken } = useAuth();
   const [messages, setMessages] = useState<ChatMessage[]>(initialMessages);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -138,9 +140,13 @@ export function Chat({ initialMessages = [], conversationId }: ChatProps) {
 
   const handleSaveReport = async (content: string) => {
     try {
+      const token = await getIdToken();
       const response = await fetch("/api/reports", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({ content }),
       });
 
@@ -172,9 +178,13 @@ export function Chat({ initialMessages = [], conversationId }: ChatProps) {
     setIsLoading(true);
 
     try {
+      const token = await getIdToken();
       const response = await fetch("/api/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({
           messages: [...messages, userMessage].map((m) => ({
             role: m.role,

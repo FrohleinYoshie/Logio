@@ -2,10 +2,12 @@
 
 import { useState, useRef, useEffect } from "react";
 import type { ChatMessage } from "@/types";
-import { HiOutlineBookOpen, /* HiOutlineDocumentText */ } from "react-icons/hi";
+import { HiOutlineBookOpen } from "react-icons/hi";
 import { styles } from "@/lib/styles";
+import { useAuth } from "@/contexts/auth-context";
 
 export function KnowledgeChat() {
+  const { getIdToken } = useAuth();
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -34,9 +36,13 @@ export function KnowledgeChat() {
     setIsLoading(true);
 
     try {
+      const token = await getIdToken();
       const response = await fetch("/api/knowledge-chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({ query: input.trim() }),
       });
 
@@ -48,7 +54,6 @@ export function KnowledgeChat() {
         id: (Date.now() + 1).toString(),
         role: "assistant",
         content: data.answer,
-        // sources: data.sources,
       };
 
       setMessages((prev) => [...prev, assistantMessage]);
@@ -64,10 +69,6 @@ export function KnowledgeChat() {
       setIsLoading(false);
     }
   };
-
-  // const formatSimilarity = (similarity: number) => {
-  //   return `${Math.round(similarity * 100)}%`;
-  // };
 
   return (
     <div className="flex h-full flex-col">
@@ -124,29 +125,6 @@ export function KnowledgeChat() {
                     <div className="whitespace-pre-wrap">{message.content}</div>
                   </div>
                 </div>
-
-                {/* 参照元を表示 */}
-                {/* {message.role === "assistant" &&
-                  message.sources &&
-                  message.sources.length > 0 && (
-                    <div className="ml-4 flex flex-wrap gap-2">
-                      <span className="text-xs text-zinc-500 dark:text-zinc-400">
-                        参照:
-                      </span>
-                      {message.sources.map((source) => (
-                        <span
-                          key={source.id}
-                          className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs text-blue-700 dark:bg-blue-900/30 dark:text-blue-400"
-                        >
-                          <HiOutlineDocumentText className="h-3 w-3" />
-                          {source.title}
-                          <span className="text-blue-500 dark:text-blue-500">
-                            ({formatSimilarity(source.similarity)})
-                          </span>
-                        </span>
-                      ))}
-                    </div>
-                  )} */}
               </div>
             ))
           )}

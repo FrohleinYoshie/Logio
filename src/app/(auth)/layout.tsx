@@ -1,16 +1,31 @@
-import { auth } from "@/lib/auth";
-import { redirect } from "next/navigation";
+"use client";
 
-export default async function AuthLayout({
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/contexts/auth-context";
+
+export default function AuthLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const session = await auth();
+  const router = useRouter();
+  const { user, loading } = useAuth();
 
-  // 既にログインしている場合はチャットページへリダイレクト
-  if (session?.user) {
-    redirect("/chat");
+  useEffect(() => {
+    // 既にログインしている場合はチャットページへリダイレクト
+    if (!loading && user) {
+      router.push("/chat");
+    }
+  }, [user, loading, router]);
+
+  // ローディング中または認証済みの場合はコンテンツを表示しない
+  if (loading || user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-zinc-50 dark:bg-zinc-950">
+        <div className="text-zinc-600 dark:text-zinc-400">読み込み中...</div>
+      </div>
+    );
   }
 
   return <>{children}</>;
