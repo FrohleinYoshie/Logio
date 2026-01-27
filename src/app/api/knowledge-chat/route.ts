@@ -28,26 +28,43 @@ export async function POST(request: Request) {
     try {
       const queryEmbedding = await generateEmbedding(query);
 
-      // 関連する日報を検索（上位3件）
+      // 関連する日報を検索（全日報を対象）
       const reportsRef = adminDb.collection("reports");
       const vectorQuery = reportsRef
         .where("userId", "==", userId)
         .findNearest({
           vectorField: "embedding",
           queryVector: FieldValue.vector(queryEmbedding),
-          limit: 3,
+          limit: 1000,
           distanceMeasure: "COSINE",
           distanceResultField: "vectorDistance",
         });
 
       const snapshot = await vectorQuery.get();
 
+      console.log(`[Knowledge Chat] Query: "${query}"`);
+      console.log(`[Knowledge Chat] Found ${snapshot.docs.length} documents`);
+
       if (!snapshot.empty) {
+        // 各ドキュメントの距離をログ出力
+        snapshot.docs.forEach((doc) => {
+          const data = doc.data();
+          const distance = data.vectorDistance ?? 1;
+          const similarity = ((1 - distance) * 100).toFixed(1);
+          console.log(
+            `[Knowledge Chat]   - "${data.title || "無題"}" (類似度: ${similarity}%, 距離: ${distance.toFixed(3)})`
+          );
+        });
+
         // コンテキストを構築（類似度0.3以上のみ、距離0.7以下）
         const relevantDocs = snapshot.docs.filter((doc) => {
           const distance = doc.data().vectorDistance ?? 1;
           return distance < 0.7;
         });
+
+        console.log(
+          `[Knowledge Chat] 参照対象: ${relevantDocs.length}件（距離 < 0.7）`
+        );
 
         if (relevantDocs.length > 0) {
           context = relevantDocs
@@ -57,6 +74,8 @@ export async function POST(request: Request) {
             })
             .join("\n\n---\n\n");
         }
+      } else {
+        console.log("[Knowledge Chat] 日報が見つかりませんでした");
       }
     } catch (embeddingError) {
       console.error("Embedding/search error:", embeddingError);

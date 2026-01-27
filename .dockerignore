@@ -1,0 +1,35 @@
+# Dependencies
+node_modules
+
+# Next.js build output
+.next
+out
+
+# Environment files (docker-compose.dev.ymlでenv_fileとして指定)
+.env
+.env.local
+.env.*.local
+
+# IDE
+.vscode
+.idea
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Git
+.git
+.gitignore
+
+# Logs
+*.log
+npm-debug.log*
+
+# Test
+coverage
+
+# Misc
+README.md
+CLAUDE.md
+*.md
